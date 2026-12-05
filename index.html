@@ -166,7 +166,7 @@
     </style>
 
     <!-- ===== JavaScript ===== -->
-    <script src="./js/presets.js?v=13"></script>
+    <script src="./js/presets.js?v=14"></script>
     <script type="module" async>
 
         // DOM Elements
@@ -237,7 +237,7 @@
         // ===== Render Selection Cards =====
         let showAll = false;
         function searchText(value) {
-            return value.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g,
+            return value.normalize('NFKC').toLowerCase().replace(/・/g, '').replace(/[ぁ-ゖ]/g,
                 ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
         }
 
@@ -330,6 +330,14 @@
                     sourceLink.style.display = 'none';
                 }
                 licenseText.textContent = preset.license || '';
+                if (preset.imageSource) {
+                    const imageCredit = document.createElement('a');
+                    imageCredit.href = preset.imageSource;
+                    imageCredit.textContent = `画像の出典 (${preset.license}) ↗`;
+                    imageCredit.target = '_blank';
+                    imageCredit.rel = 'noopener';
+                    licenseText.replaceChildren(imageCredit);
+                }
                 
                 // Load the artwork-specific GLB (with embedded texture and correct size)
                 if (localFile) {
