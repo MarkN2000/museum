@@ -28,7 +28,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 25.5,
     source: "https://jpsearch.go.jp/item/tfam_art_db-3621",
     originalImageUrl: "https://www.fujibi.or.jp/assets/images/collection/base/03621.jpg",
-    license: "パブリックドメイン（著作権切れ）"
+    license: "CC0"
   },
   {
     id: "tfam_art_db-3628",
@@ -40,7 +40,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 24.6,
     source: "https://jpsearch.go.jp/item/tfam_art_db-3628",
     originalImageUrl: "https://www.fujibi.or.jp/webp/assets/images/artwork/source/03628.jpg.webp",
-    license: "パブリックドメイン"
+    license: "CC0"
   },
   {
     id: "tfam_art_db-3557",
@@ -52,7 +52,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 168.0,
     source: "https://jpsearch.go.jp/item/tfam_art_db-3557",
     originalImageUrl: "https://www.fujibi.or.jp/webp/assets/images/artwork/source/03557_01.jpg.webp",
-    license: "パブリックドメイン"
+    license: "CC0"
   },
   {
     id: "tfam_art_db-1173",
@@ -64,7 +64,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 35.7,
     source: "https://jpsearch.go.jp/item/tfam_art_db-1173",
     originalImageUrl: "https://www.fujibi.or.jp/webp/assets/images/artwork/source/01173.jpg.webp",
-    license: "パブリックドメイン"
+    license: "CC0"
   },
   {
     id: "tfam_art_db-3547",
@@ -76,7 +76,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 73.5,
     source: "https://jpsearch.go.jp/item/tfam_art_db-3547",
     originalImageUrl: "https://www.fujibi.or.jp/webp/assets/images/artwork/source/03547.jpg.webp",
-    license: "パブリックドメイン"
+    license: "CC0"
   },
   {
     id: "tfam_art_db-3577",
@@ -88,7 +88,7 @@ export const PRESET_ARTWORKS = [
     heightCm: 41.0,
     source: "https://jpsearch.go.jp/item/tfam_art_db-3577",
     originalImageUrl: "https://www.fujibi.or.jp/webp/assets/images/artwork/source/03577.jpg.webp",
-    license: "パブリックドメイン"
+    license: "CC0"
   }
   // 他の作品を追加する場合はここに追加
 ];

@@ -76,7 +76,7 @@
             <p id="artwork-info" class="ar-info">サイズ: -- x -- cm</p>
             
             <!-- AR Button (shown on AR-capable devices) -->
-            <div id="ar-section">
+            <div id="ar-section" style="display: none;">
                 <button id="ar-btn" class="ar-activate-btn">🚀 ARで壁に配置</button>
                 <p class="ar-guide-text">💡 画像を掴んで壁に配置してください</p>
             </div>
@@ -163,7 +163,7 @@
 
     <!-- ===== JavaScript ===== -->
     <script type="module">
-        import { PRESET_ARTWORKS } from './js/presets.js?v=10';
+        import { PRESET_ARTWORKS } from './js/presets.js?v=11';
         // Note: jpsearch.js not needed when using local images only
 
         // DOM Elements
@@ -183,30 +183,12 @@
         // Current artwork data
         let currentArtwork = null;
 
-        // Check if device supports AR and show appropriate UI
-        function checkARSupport() {
-            // model-viewer has canActivateAR property
-            viewer.addEventListener('load', () => {
-                if (viewer.canActivateAR) {
-                    // AR is available - show AR button
-                    arSection.style.display = 'block';
-                    qrSection.style.display = 'none';
-                } else {
-                    // No AR - show QR code
-                    arSection.style.display = 'none';
-                    qrSection.style.display = 'block';
-                    generateQRCode();
-                }
-            });
-            
-            // Also check immediately for first load
-            setTimeout(() => {
-                if (!viewer.canActivateAR) {
-                    arSection.style.display = 'none';
-                    qrSection.style.display = 'block';
-                    generateQRCode();
-                }
-            }, 1000);
+        let androidWebXR = false;
+        function updateARControls() {
+            const available = androidWebXR || viewer.canActivateAR;
+            arSection.style.display = available ? 'block' : 'none';
+            qrSection.style.display = available ? 'none' : 'block';
+            if (!available) generateQRCode();
         }
         
         // Generate QR code
@@ -227,7 +209,15 @@
         }
         
         // Initialize AR check
-        checkARSupport();
+        viewer.addEventListener('load', updateARControls);
+        if (/android/i.test(navigator.userAgent)) {
+            viewer.setAttribute('ar-modes', 'scene-viewer');
+            navigator.xr?.isSessionSupported('immersive-ar').then(supported => {
+                androidWebXR = supported;
+                updateARControls();
+            }).catch(updateARControls);
+        }
+        setTimeout(updateARControls, 1000);
 
         // ===== Render Selection Cards =====
         function renderCards() {
@@ -251,7 +241,10 @@
                 card.appendChild(img);
                 card.appendChild(title);
                 
-                card.addEventListener('click', () => loadArtwork(artwork.id));
+                card.addEventListener('click', () => {
+                    history.pushState({ itemId: artwork.id }, '', '#artwork');
+                    loadArtwork(artwork.id);
+                });
                 
                 cardGrid.appendChild(card);
             }
@@ -339,8 +332,6 @@
         function showARScreen() {
             selectionScreen.classList.add('hidden');
             arScreen.classList.add('active');
-            // Add to browser history so back button returns to selection
-            history.pushState({ screen: 'artwork' }, '', '#artwork');
         }
 
         function showSelectionScreen() {
@@ -348,13 +339,14 @@
             selectionScreen.classList.remove('hidden');
         }
         
-        // Handle browser back button
-        window.addEventListener('popstate', (event) => {
-            // If we're on artwork screen, go back to selection
-            if (arScreen.classList.contains('active')) {
+        function restoreScreen() {
+            if (history.state?.itemId) {
+                loadArtwork(history.state.itemId);
+            } else {
                 showSelectionScreen();
             }
-        });
+        }
+        window.addEventListener('popstate', restoreScreen);
 
         // ===== Event Listeners =====
         backBtn.addEventListener('click', () => {
@@ -362,14 +354,18 @@
             history.back();
         });
         
-        arBtn.addEventListener('click', () => {
-            const isAndroid = /android/i.test(navigator.userAgent);
-            if (isAndroid && currentArtwork) {
-                // Android: WebXRベースのARを直接起動
-                startAndroidAR();
-            } else {
-                // iOS: 従来通りmodel-viewerのAR Quick Lookを使用
-                viewer.activateAR();
+        arBtn.addEventListener('click', async () => {
+            arBtn.disabled = true;
+            try {
+                if (androidWebXR) {
+                    await startAndroidAR();
+                } else if (viewer.canActivateAR) {
+                    await viewer.activateAR();
+                }
+            } catch (error) {
+                alert('AR起動エラー: ' + error.message);
+            } finally {
+                arBtn.disabled = false;
             }
         });
 
@@ -388,47 +384,11 @@
         let xrSession = null;
         
         async function startAndroidAR() {
-            console.log('startAndroidAR called');
-            
-            // Check WebXR support
-            if (!navigator.xr) {
-                alert('WebXRがサポートされていません');
-                return;
-            }
-            
-            try {
-                const isSupported = await navigator.xr.isSessionSupported('immersive-ar');
-                if (!isSupported) {
-                    alert('このデバイスではAR機能がサポートされていません');
-                    return;
-                }
-            } catch (e) {
-                alert('AR確認エラー: ' + e.message);
-                return;
-            }
-            
             // Update UI
             androidArTitle.textContent = currentArtwork.title;
             androidArSize.textContent = `サイズ: ${currentArtwork.widthCm} x ${currentArtwork.heightCm} cm`;
             androidArStatus.textContent = '📱 壁や床に向けてスキャン中...';
             androidArStatus.classList.remove('success');
-            
-            // Initialize Three.js if needed
-            if (!xrRenderer) {
-                try {
-                    console.log('Initializing Three.js...');
-                    await initAndroidXR();
-                    console.log('Three.js initialized');
-                } catch (e) {
-                    console.error('Failed to initialize Three.js:', e);
-                    alert('3D初期化エラー: ' + e.message);
-                    return;
-                }
-            }
-            
-            // Load artwork
-            console.log('Loading artwork:', currentArtwork.glbPath);
-            loadXRArtwork(currentArtwork.glbPath);
             
             try {
                 // Request AR session (user gesture from button click)
@@ -437,18 +397,31 @@
                     optionalFeatures: ['dom-overlay'],
                     domOverlay: { root: androidArOverlay }
                 });
+            } catch (error) {
+                if (error.name !== 'NotSupportedError') throw error;
+                androidWebXR = false;
+                updateARControls();
+                if (viewer.canActivateAR) {
+                    alert('この端末では壁面検出を開始できません。もう一度ARボタンを押すとScene Viewerで開きます。');
+                }
+                return;
+            }
+            const session = xrSession;
+            session.addEventListener('end', onXRSessionEnd);
+            try {
+                if (!xrRenderer) await initAndroidXR();
+                if (session !== xrSession) return;
+                loadXRArtwork(currentArtwork.glbPath);
                 
                 xrRenderer.xr.setReferenceSpaceType('local-floor');
-                await xrRenderer.xr.setSession(xrSession);
+                await xrRenderer.xr.setSession(session);
+                if (session !== xrSession) return;
                 
                 // Show overlay
                 androidArOverlay.classList.add('active');
                 
-                // Handle session end
-                xrSession.addEventListener('end', onXRSessionEnd);
-                
                 // Handle tap to place
-                xrSession.addEventListener('select', onXRSelect);
+                session.addEventListener('select', onXRSelect);
                 
                 // Start render loop
                 xrRenderer.setAnimationLoop(xrRender);
@@ -456,12 +429,8 @@
                 console.log('Android AR session started');
                 
             } catch (error) {
-                console.error('Failed to start AR:', error);
-                if (error.name === 'NotAllowedError') {
-                    alert('カメラへのアクセスが拒否されました');
-                } else {
-                    alert('AR起動エラー: ' + error.message);
-                }
+                if (session === xrSession) await session.end();
+                throw error;
             }
         }
         
@@ -650,6 +619,7 @@
 
         // Initialize
         renderCards();
+        restoreScreen();
     </script>
 </body>
 </html>

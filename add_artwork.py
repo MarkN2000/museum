@@ -11,12 +11,16 @@
 """
 
 import sys
-import os
+import math
 import re
 import json
 import urllib.request
 import urllib.error
+from urllib.parse import quote, unquote, urlsplit
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from generate_artwork_glb import create_artwork_glb
 
 # 画像保存先
 IMAGES_DIR = Path("assets/images")
@@ -24,19 +28,15 @@ ASSETS_DIR = Path("assets")
 
 def extract_item_id(url_or_id):
     """URLまたはIDから作品IDを抽出"""
-    if url_or_id.startswith("http"):
-        # URLからIDを抽出
-        match = re.search(r'/item/([^/\?]+)', url_or_id)
+    if url_or_id.startswith(('http://', 'https://')):
+        match = re.search(r'/(?:item|data)/([^/]+)/?$', urlsplit(url_or_id).path)
         if match:
-            return match.group(1)
-        match = re.search(r'/data/([^/\?]+)', url_or_id)
-        if match:
-            return match.group(1)
+            return unquote(match.group(1))
     return url_or_id
 
 def fetch_rdf_data(item_id):
     """RDFからデータを取得"""
-    rdf_url = f"https://jpsearch.go.jp/api/item/{item_id}"
+    rdf_url = f"https://jpsearch.go.jp/api/item/{quote(item_id)}"
     print(f"📥 APIからデータ取得: {rdf_url}")
     
     try:
@@ -53,26 +53,12 @@ def fetch_rdf_data(item_id):
 
 def parse_size(size_str):
     """サイズ文字列から幅と高さを抽出 (cm単位)"""
-    if not size_str:
-        return None, None
-    
-    # "24.6×36.5cm" or "24.6 x 36.5 cm" パターン
-    patterns = [
-        r'(\d+\.?\d*)\s*[x×]\s*(\d+\.?\d*)\s*cm',
-        r'(\d+\.?\d*)\s*cm\s*[x×]\s*(\d+\.?\d*)\s*cm',
-    ]
-    
-    for pattern in patterns:
-        match = re.search(pattern, size_str, re.IGNORECASE)
+    if isinstance(size_str, str):
+        match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:cm\s*)?[x×]\s*(\d+(?:\.\d+)?)\s*cm',
+                             size_str.strip(), re.IGNORECASE)
         if match:
-            # 通常: 幅 x 高さ だが、浮世絵は 高さ x 幅 の場合も
-            val1 = float(match.group(1))
-            val2 = float(match.group(2))
-            # 大きい方を幅とする（横長の浮世絵を想定）
-            width = max(val1, val2)
-            height = min(val1, val2)
+            height, width = map(float, match.groups())
             return width, height
-    
     return None, None
 
 def download_image(url, save_path):
@@ -91,25 +77,6 @@ def download_image(url, save_path):
         print(f"❌ ダウンロードエラー: {e}")
         return False
 
-def generate_glb(image_path, width_cm, height_cm):
-    """GLBファイルを生成"""
-    import subprocess
-    glb_name = image_path.stem + ".glb"
-    glb_path = ASSETS_DIR / glb_name
-    
-    print(f"🔧 GLB生成: {glb_path}")
-    result = subprocess.run([
-        sys.executable, "generate_artwork_glb.py",
-        str(image_path), str(width_cm), str(height_cm)
-    ], capture_output=True, text=True)
-    
-    if result.returncode == 0:
-        print(f"✅ GLB生成完了")
-        return glb_path
-    else:
-        print(f"❌ GLB生成エラー: {result.stderr}")
-        return None
-
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -117,6 +84,8 @@ def main():
     
     url_or_id = sys.argv[1]
     item_id = extract_item_id(url_or_id)
+    if not re.fullmatch(r'[\w-][\w.-]*', item_id):
+        sys.exit("作品IDまたはジャパンサーチの作品URLを指定してください。")
     print(f"\n🎨 作品ID: {item_id}\n")
     
     # RDFデータ取得
@@ -142,31 +111,33 @@ def main():
     image_url = image_urls[0] if image_urls else None
     
     # サイズ情報
-    size_str = None
-    for key, value in data.items():
-        if 'size' in key.lower() or '寸法' in key or 'cm' in str(value).lower():
-            if isinstance(value, str) and 'cm' in value.lower():
-                size_str = value
-                break
-    
+    # 東京富士美術館の寸法欄は高さ×幅。ほかの提供元の表記順は手動で確認する。
+    size_str = data.get('tfam_art_db-18-s') if item_id.startswith('tfam_art_db-') else None
     width_cm, height_cm = parse_size(size_str)
     
     # ライセンス
-    license_info = common.get('rights', 'パブリックドメイン')
+    license_info = common.get('contentsRightsType') or common.get('rights')
     if isinstance(license_info, list):
-        license_info = license_info[0] if license_info else 'パブリックドメイン'
+        license_info = ' / '.join(license_info)
+    license_info = license_info or '要確認'
+    if license_info == 'cc0':
+        license_info = 'CC0'
     
     print(f"📋 タイトル: {title}")
     print(f"🖼️  画像URL: {image_url}")
-    print(f"📐 サイズ: {width_cm} x {height_cm} cm")
+    if width_cm and height_cm:
+        print(f"📐 幅 {width_cm} cm × 高さ {height_cm} cm")
     print(f"📜 ライセンス: {license_info}")
     print()
     
     # サイズが取得できなかった場合は手動入力
     if not width_cm or not height_cm:
-        print("⚠️ サイズを自動取得できませんでした。手動で入力してください:")
+        print(f"出典の寸法: {size_str or '表記順・寸法を確認してください'}")
+        print("画像に写る作品全体の幅と高さを入力してください。")
         width_cm = float(input("  幅 (cm): "))
         height_cm = float(input("  高さ (cm): "))
+    if not all(math.isfinite(value) and value > 0 for value in (width_cm, height_cm)):
+        sys.exit("幅と高さは正の有限数で指定してください。")
     
     # 画像URLがなければ手動入力
     if not image_url:
@@ -175,35 +146,35 @@ def main():
     
     # 画像ダウンロード
     IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-    image_ext = Path(image_url.split('?')[0]).suffix or '.jpg'
-    image_filename = f"{item_id.split('-')[-1]}{image_ext}"
-    image_path = IMAGES_DIR / image_filename
-    
-    if not download_image(image_url, image_path):
-        sys.exit(1)
-    
-    # GLB生成
-    glb_path = generate_glb(image_path, width_cm, height_cm)
-    if not glb_path:
-        sys.exit(1)
+    image_ext = Path(urlsplit(image_url).path).suffix or '.jpg'
+    image_path = IMAGES_DIR / f"{item_id}{image_ext}"
+    glb_path = ASSETS_DIR / f"{item_id}.glb"
+    with TemporaryDirectory(dir=ASSETS_DIR) as staging:
+        image = Path(staging) / image_path.name
+        model = Path(staging) / 'model.glb'
+        if not download_image(image_url, image):
+            sys.exit(1)
+        create_artwork_glb(image, width_cm, height_cm, model)
+        image.replace(image_path)
+        model.replace(glb_path)
+    print(f"保存しました: {image_path}, {glb_path}")
     
     # プリセットエントリを生成
     print("\n" + "="*60)
     print("📝 presets.js に追加するエントリ:")
     print("="*60)
-    preset_entry = f'''  {{
-    id: "{item_id}",
-    label: "{title}",
-    localImagePath: "{image_path.as_posix()}",
-    thumbnailPath: "{image_path.as_posix()}",
-    glbPath: "{glb_path.as_posix()}",
-    widthCm: {width_cm},
-    heightCm: {height_cm},
-    source: "https://jpsearch.go.jp/item/{item_id}",
-    originalImageUrl: "{image_url}",
-    license: "{license_info}"
-  }}'''
-    print(preset_entry)
+    print(json.dumps({
+        "id": item_id,
+        "label": title,
+        "localImagePath": image_path.as_posix(),
+        "thumbnailPath": image_path.as_posix(),
+        "glbPath": glb_path.as_posix(),
+        "widthCm": width_cm,
+        "heightCm": height_cm,
+        "source": f"https://jpsearch.go.jp/item/{item_id}",
+        "originalImageUrl": image_url,
+        "license": license_info,
+    }, ensure_ascii=False, indent=2))
     print("="*60)
     print("\n✅ 完了！上記のエントリを presets.js の配列に追加してください。")
     print("   カンマを忘れずに！")
