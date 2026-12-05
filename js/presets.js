@@ -1,4 +1,4 @@
-export const PRESET_ARTWORKS = [
+const PRESET_ARTWORKS = [
   {
     "id": "tfam_art_db-3621",
     "label": "冨嶽三十六景 山下白雨",

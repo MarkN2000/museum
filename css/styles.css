@@ -254,9 +254,22 @@ body {
   padding-bottom: 100px; /* Space for fixed controls */
 }
 
+model-viewer[hidden] {
+  display: none;
+}
+
 model-viewer {
   width: 100%;
   height: 100%;
+}
+
+#file-preview {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  padding-bottom: 100px;
+  object-fit: contain;
 }
 
 .ar-controls {

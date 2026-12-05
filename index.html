@@ -10,7 +10,7 @@
     <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
     
     <!-- QR Code generator (qrcode-generator library) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script id="qr-library" async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     
     <!-- Custom Styles -->
     <link rel="stylesheet" href="css/styles.css">
@@ -62,9 +62,9 @@
         </div>
         
         <div id="ar-container">
+            <img id="file-preview" hidden alt="">
             <model-viewer 
                 id="artwork-viewer"
-                src="assets/plane.gltf" 
                 ar 
                 ar-placement="wall"
                 ar-scale="fixed"
@@ -77,6 +77,7 @@
         
         <div class="ar-controls">
             <p id="artwork-info" class="ar-info">サイズ: -- x -- cm</p>
+            <p id="file-preview-note" class="ar-guide-text" hidden>3D表示はローカルサーバーから開くと利用できます。</p>
             
             <!-- AR Button (shown on AR-capable devices) -->
             <div id="ar-section" style="display: none;">
@@ -165,9 +166,8 @@
     </style>
 
     <!-- ===== JavaScript ===== -->
-    <script type="module">
-        import { PRESET_ARTWORKS } from './js/presets.js?v=12';
-        // Note: jpsearch.js not needed when using local images only
+    <script src="./js/presets.js?v=13"></script>
+    <script type="module" async>
 
         // DOM Elements
         const selectionScreen = document.getElementById('selection-screen');
@@ -183,6 +183,8 @@
         const artworkTitle = document.getElementById('artwork-title');
         const artworkInfo = document.getElementById('artwork-info');
         const viewer = document.getElementById('artwork-viewer');
+        const filePreview = document.getElementById('file-preview');
+        const localFile = location.protocol === 'file:';
         const sourceLink = document.getElementById('source-link');
         const licenseText = document.getElementById('license-text');
         const arSection = document.getElementById('ar-section');
@@ -193,6 +195,7 @@
 
         let androidWebXR = false;
         function updateARControls() {
+            if (localFile) return;
             const available = androidWebXR || viewer.canActivateAR;
             arSection.style.display = available ? 'block' : 'none';
             qrSection.style.display = available ? 'none' : 'block';
@@ -218,6 +221,9 @@
         }
         
         // Initialize AR check
+        document.getElementById('qr-library').addEventListener('load', updateARControls);
+        document.getElementById('file-preview-note').hidden = !localFile;
+        viewer.hidden = localFile;
         viewer.addEventListener('load', updateARControls);
         if (/android/i.test(navigator.userAgent)) {
             viewer.setAttribute('ar-modes', 'scene-viewer');
@@ -326,10 +332,16 @@
                 licenseText.textContent = preset.license || '';
                 
                 // Load the artwork-specific GLB (with embedded texture and correct size)
-                viewer.src = glbPath;
+                if (localFile) {
+                    filePreview.src = preset.localImagePath || preset.thumbnailPath;
+                    filePreview.alt = title;
+                    filePreview.hidden = false;
+                    return;
+                }
+                viewer.setAttribute('src', glbPath);
                 
                 // GLB already contains correct size in meters, use scale 1:1
-                viewer.scale = '1 1 1';
+                viewer.setAttribute('scale', '1 1 1');
                 
                 console.log(`Loaded artwork: ${glbPath} (${widthCm} x ${heightCm} cm)`);
                 
@@ -665,7 +677,11 @@
         });
 
         // Initialize
-        restoreScreen();
+        if (typeof PRESET_ARTWORKS === 'undefined') {
+            cardGrid.textContent = '作品データを読み込めませんでした。js/presets.js があるか確認してください。';
+        } else {
+            restoreScreen();
+        }
     </script>
 </body>
 </html>
