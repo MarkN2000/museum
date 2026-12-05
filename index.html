@@ -600,7 +600,7 @@
                 }
                 
                 xrArtworkMesh.visible = true;
-                xrTracking.place(event.frame, xrArtworkMesh);
+                xrTracking.place(event.frame, xrArtworkMesh, surfaceNormal.y >= 0.5);
                 androidArStatus.textContent = '✅ 配置完了！別の場所をタップで再配置';
                 androidArStatus.classList.add('success');
             }

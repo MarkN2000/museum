@@ -456,7 +456,7 @@
                 }
                 
                 artworkMesh.visible = true;
-                tracking.place(event.frame, artworkMesh);
+                tracking.place(event.frame, artworkMesh, normal.y >= 0.5);
                 
                 // Update status
                 statusBar.textContent = '✅ 配置完了！別の場所をタップで再配置';

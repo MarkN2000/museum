@@ -47,8 +47,13 @@ export function trackArtwork(session, renderer, scene) {
     }, { once: true });
 
     return {
-        async place(frame, artwork) {
+        async place(frame, artwork, onFloor) {
             clearAnchor();
+            if (onFloor) {
+                const floorY = artwork.position.y;
+                const bounds = new THREE.Box3().setFromObject(artwork);
+                artwork.position.y += floorY - bounds.min.y;
+            }
             if (!frame.createAnchor || session.enabledFeatures?.includes('anchors') === false) return;
             const current = placement;
             try {
