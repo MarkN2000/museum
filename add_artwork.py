@@ -166,6 +166,9 @@ def main():
     print(json.dumps({
         "id": item_id,
         "label": title,
+        "artist": data.get("tfam_art_db-1-s", ""),
+        "artistEn": data.get("tfam_art_db-2-s", ""),
+        "titleEn": common.get("titleEn", ""),
         "localImagePath": image_path.as_posix(),
         "thumbnailPath": image_path.as_posix(),
         "glbPath": glb_path.as_posix(),
