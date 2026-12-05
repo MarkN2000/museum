@@ -428,6 +428,7 @@
         let xrHitTestSource = null;
         let xrHitTestSourceRequested = false;
         let xrSession = null;
+        let xrTracking = null;
         
         async function startAndroidAR() {
             // Update UI
@@ -440,7 +441,8 @@
                 // Request AR session (user gesture from button click)
                 xrSession = await navigator.xr.requestSession('immersive-ar', {
                     requiredFeatures: ['hit-test', 'local-floor'],
-                    optionalFeatures: ['dom-overlay'],
+                    optionalFeatures: ['dom-overlay', 'depth-sensing', 'anchors'],
+                    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha'] },
                     domOverlay: { root: androidArOverlay }
                 });
             } catch (error) {
@@ -456,7 +458,9 @@
             session.addEventListener('end', onXRSessionEnd);
             try {
                 if (!xrRenderer) await initAndroidXR();
+                const { trackArtwork } = await import('./js/xr-artwork.js');
                 if (session !== xrSession) return;
+                xrTracking = trackArtwork(session, xrRenderer, xrScene);
                 loadXRArtwork(currentArtwork.glbPath);
                 
                 xrRenderer.xr.setReferenceSpaceType('local-floor');
@@ -527,6 +531,7 @@
         
         function loadXRArtwork(path) {
             if (!window.GLTFLoader) return;
+            const session = xrSession;
             
             // Remove previous artwork
             if (xrArtworkMesh) {
@@ -536,6 +541,7 @@
             
             const loader = new window.GLTFLoader();
             loader.load(path, (gltf) => {
+                if (xrSession !== session) return;
                 xrArtworkMesh = gltf.scene;
                 xrArtworkMesh.visible = false;
                 xrScene.add(xrArtworkMesh);
@@ -550,6 +556,8 @@
             xrHitTestSource = null;
             xrHitTestSourceRequested = false;
             xrSession = null;
+            xrTracking = null;
+            if (xrReticle) xrReticle.visible = false;
             androidArOverlay.classList.remove('active');
             
             // Hide artwork for next session
@@ -558,7 +566,7 @@
             }
         }
         
-        function onXRSelect() {
+        function onXRSelect(event) {
             if (xrReticle.visible && xrArtworkMesh) {
                 const THREE = window.THREE;
                 const position = new THREE.Vector3();
@@ -596,6 +604,7 @@
                 }
                 
                 xrArtworkMesh.visible = true;
+                xrTracking.place(event.frame, xrArtworkMesh);
                 androidArStatus.textContent = '✅ 配置完了！別の場所をタップで再配置';
                 androidArStatus.classList.add('success');
             }
@@ -606,11 +615,12 @@
             
             const session = xrRenderer.xr.getSession();
             const referenceSpace = xrRenderer.xr.getReferenceSpace();
+            xrTracking?.update(frame, xrArtworkMesh);
             
             if (!xrHitTestSourceRequested && session) {
                 session.requestReferenceSpace('viewer').then((viewerSpace) => {
                     session.requestHitTestSource({ space: viewerSpace }).then((source) => {
-                        xrHitTestSource = source;
+                        if (session === xrSession) xrHitTestSource = source;
                     }).catch(console.error);
                 }).catch(console.error);
                 xrHitTestSourceRequested = true;

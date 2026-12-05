@@ -250,6 +250,7 @@
     <script type="module">
         import * as THREE from 'three';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { trackArtwork } from './js/xr-artwork.js';
         
         // URL Parameters
         const params = new URLSearchParams(location.search);
@@ -280,6 +281,7 @@
         let hitTestSource = null;
         let hitTestSourceRequested = false;
         let xrSession = null;
+        let tracking = null;
         let localReferenceSpace = null;
         
         // Check WebXR support on load
@@ -379,7 +381,8 @@
                 // Request AR session with user gesture
                 xrSession = await navigator.xr.requestSession('immersive-ar', {
                     requiredFeatures: ['hit-test', 'local-floor'],
-                    optionalFeatures: ['dom-overlay'],
+                    optionalFeatures: ['dom-overlay', 'depth-sensing', 'anchors'],
+                    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha'] },
                     domOverlay: { root: arOverlay }
                 });
                 
@@ -388,6 +391,7 @@
                 // Setup renderer for XR
                 renderer.xr.setReferenceSpaceType('local-floor');
                 await renderer.xr.setSession(xrSession);
+                tracking = trackArtwork(xrSession, renderer, scene);
                 
                 // Get reference space
                 localReferenceSpace = await xrSession.requestReferenceSpace('local-floor');
@@ -428,6 +432,7 @@
             hitTestSource = null;
             hitTestSourceRequested = false;
             xrSession = null;
+            tracking = null;
             
             arOverlay.classList.remove('active');
             history.back();
@@ -459,6 +464,7 @@
                 }
                 
                 artworkMesh.visible = true;
+                tracking.place(event.frame, artworkMesh);
                 
                 // Update status
                 statusBar.textContent = '✅ 配置完了！別の場所をタップで再配置';
@@ -474,6 +480,7 @@
             
             const session = renderer.xr.getSession();
             const referenceSpace = renderer.xr.getReferenceSpace();
+            tracking?.update(frame, artworkMesh);
             
             // Request hit test source if not already done
             if (!hitTestSourceRequested && session) {
