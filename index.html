@@ -488,6 +488,7 @@
             // Dynamic import of Three.js (uses importmap)
             const threeModule = await import('three');
             const gltfModule = await import('three/addons/loaders/GLTFLoader.js');
+            const { createPlacementRing } = await import('./js/xr-artwork.js');
             
             // Store for later use - threeModule contains all THREE classes
             window.THREE = threeModule;
@@ -518,12 +519,7 @@
             xrScene.add(directionalLight2);
             
             // Create reticle
-            const reticleGeometry = new THREE.RingGeometry(0.08, 0.10, 32);
-            reticleGeometry.rotateX(-Math.PI / 2);
-            const reticleMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide });
-            xrReticle = new THREE.Mesh(reticleGeometry, reticleMaterial);
-            xrReticle.visible = false;
-            xrReticle.matrixAutoUpdate = false;
+            xrReticle = createPlacementRing();
             xrScene.add(xrReticle);
             
             console.log('Android XR initialized');
@@ -627,36 +623,15 @@
             }
             
             if (xrHitTestSource && referenceSpace) {
-                const hitTestResults = frame.getHitTestResults(xrHitTestSource);
-                
-                if (hitTestResults.length > 0) {
-                    const hit = hitTestResults[0];
-                    const pose = hit.getPose(referenceSpace);
-                    
-                    if (pose) {
-                        xrReticle.matrix.fromArray(pose.transform.matrix);
-                        
-                        // Check if reticle is near the artwork - if so, hide it
-                        let hideReticle = false;
-                        if (xrArtworkMesh?.visible) {
-                            const THREE = window.THREE;
-                            const reticlePos = new THREE.Vector3();
-                            xrReticle.matrix.decompose(reticlePos, new THREE.Quaternion(), new THREE.Vector3());
-                            const distance = reticlePos.distanceTo(xrArtworkMesh.position);
-                            if (distance < 0.3) {  // Hide if within 30cm of artwork
-                                hideReticle = true;
-                            }
-                        }
-                        
-                        xrReticle.visible = !hideReticle;
-                        
-                        if (!xrArtworkMesh?.visible) {
-                            androidArStatus.textContent = '👆 タップして絵画を配置';
-                            androidArStatus.classList.remove('success');
-                        }
+                const pose = frame.getHitTestResults(xrHitTestSource)[0]?.getPose(referenceSpace);
+                xrReticle.visible = !!pose;
+                if (pose) {
+                    xrReticle.matrix.fromArray(pose.transform.matrix);
+                    if (!xrArtworkMesh?.visible) {
+                        androidArStatus.textContent = '👆 タップして絵画を配置';
+                        androidArStatus.classList.remove('success');
                     }
                 } else {
-                    xrReticle.visible = false;
                     if (!xrArtworkMesh?.visible) {
                         androidArStatus.textContent = '📱 壁や床に向けてスキャン中...';
                         androidArStatus.classList.remove('success');

@@ -250,7 +250,7 @@
     <script type="module">
         import * as THREE from 'three';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-        import { trackArtwork } from './js/xr-artwork.js';
+        import { createPlacementRing, trackArtwork } from './js/xr-artwork.js';
         
         // URL Parameters
         const params = new URLSearchParams(location.search);
@@ -329,15 +329,7 @@
             scene.add(directionalLight);
             
             // Create reticle (ring indicator for placement)
-            const reticleGeometry = new THREE.RingGeometry(0.08, 0.10, 32);
-            reticleGeometry.rotateX(-Math.PI / 2);
-            const reticleMaterial = new THREE.MeshBasicMaterial({ 
-                color: 0x00ff00,
-                side: THREE.DoubleSide
-            });
-            reticle = new THREE.Mesh(reticleGeometry, reticleMaterial);
-            reticle.visible = false;
-            reticle.matrixAutoUpdate = false;
+            reticle = createPlacementRing();
             scene.add(reticle);
             
             // Load artwork GLB
@@ -499,24 +491,15 @@
             
             // Perform hit test
             if (hitTestSource && referenceSpace) {
-                const hitTestResults = frame.getHitTestResults(hitTestSource);
-                
-                if (hitTestResults.length > 0) {
-                    const hit = hitTestResults[0];
-                    const pose = hit.getPose(referenceSpace);
-                    
-                    if (pose) {
-                        reticle.visible = true;
-                        reticle.matrix.fromArray(pose.transform.matrix);
-                        
-                        // Update UI
-                        if (!artworkMesh?.visible) {
-                            statusBar.textContent = '👆 タップして絵画を配置';
-                            statusBar.classList.remove('success');
-                        }
+                const pose = frame.getHitTestResults(hitTestSource)[0]?.getPose(referenceSpace);
+                reticle.visible = !!pose;
+                if (pose) {
+                    reticle.matrix.fromArray(pose.transform.matrix);
+                    if (!artworkMesh?.visible) {
+                        statusBar.textContent = '👆 タップして絵画を配置';
+                        statusBar.classList.remove('success');
                     }
                 } else {
-                    reticle.visible = false;
                     if (!artworkMesh?.visible) {
                         statusBar.textContent = '📱 壁や床に向けてスキャン中...';
                         statusBar.classList.remove('success');

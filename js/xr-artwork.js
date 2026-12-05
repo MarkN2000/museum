@@ -1,10 +1,24 @@
 import * as THREE from 'three';
 
+export function createPlacementRing() {
+    const geometry = new THREE.RingGeometry(0.08, 0.10, 32);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+        color: 0x00ff00, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false
+    });
+    const ring = new THREE.Mesh(geometry, material);
+    ring.renderOrder = Infinity;
+    ring.visible = false;
+    ring.matrixAutoUpdate = false;
+    return ring;
+}
+
 // Both Android viewers use the renderer's local-floor reference space.
 export function trackArtwork(session, renderer, scene) {
     let anchor = null;
     let placement = 0;
     let mask = null;
+    let outline = null;
     const canMask = renderer.capabilities.isWebGL2 || renderer.extensions.has('EXT_frag_depth');
     let useDepth = session.enabledFeatures?.includes('depth-sensing');
     if (useDepth === undefined) {
@@ -20,6 +34,10 @@ export function trackArtwork(session, renderer, scene) {
 
     session.addEventListener('end', () => {
         clearAnchor();
+        if (outline) {
+            outline.removeFromParent();
+            outline.material.dispose();
+        }
         if (mask) {
             scene.remove(mask);
             mask.material.uniforms.depthMap.value?.dispose();
@@ -54,19 +72,26 @@ export function trackArtwork(session, renderer, scene) {
                 }
             }
 
-            if (!useDepth || !canMask || !artwork?.visible) return;
+            if (!useDepth || !canMask) return;
             // A handheld Android AR session has one camera view.
-            const views = frame.getViewerPose(space)?.views;
+            const views = artwork?.visible && frame.getViewerPose(space)?.views;
             const depth = views?.length === 1 && session.depthActive !== false && frame.getDepthInformation(views[0]);
             if (!depth) {
                 if (mask) mask.visible = false;
+                if (outline) outline.visible = false;
                 return;
             }
             if (!mask) {
                 mask = createDepthMask(renderer.capabilities.isWebGL2);
                 scene.add(mask);
+                const surface = artwork.getObjectByProperty('isMesh', true);
+                if (surface?.geometry.attributes.uv) {
+                    outline = createOccludedOutline(surface.geometry);
+                    surface.add(outline);
+                }
             }
             mask.visible = true;
+            if (outline) outline.visible = true;
             const uniforms = mask.material.uniforms;
             let texture = uniforms.depthMap.value;
             const pixels = new Uint8Array(depth.data);
@@ -83,6 +108,33 @@ export function trackArtwork(session, renderer, scene) {
             uniforms.toMeters.value = depth.rawValueToMeters;
         }
     };
+}
+
+function createOccludedOutline(geometry) {
+    const material = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        depthFunc: THREE.GreaterDepth,
+        depthWrite: false,
+        extensions: { derivatives: true },
+        vertexShader: `
+            varying vec2 artworkUV;
+            void main() {
+                artworkUV = uv;
+                gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0));
+            }`,
+        fragmentShader: `
+            varying vec2 artworkUV;
+            void main() {
+                vec2 edgePixels = min(artworkUV, 1.0 - artworkUV) / max(fwidth(artworkUV), vec2(0.000001));
+                float edge = min(edgePixels.x, edgePixels.y);
+                if (edge > 4.0) discard;
+                gl_FragColor = vec4(vec3(edge < 1.5 ? 0.12 : 0.95), 1.0);
+            }`
+    });
+    const outline = new THREE.Mesh(geometry, material);
+    // Test against the real-world depth mask before the artwork writes its own depth.
+    outline.renderOrder = -1;
+    return outline;
 }
 
 function createDepthMask(webGL2) {
@@ -114,8 +166,8 @@ function createDepthMask(webGL2) {
                 vec2 bytes = texture2D(depthMap, uv).${webGL2 ? 'rg' : 'ra'};
                 float meters = dot(bytes, vec2(255.0, 65280.0)) * toMeters;
                 if (meters <= 0.0) discard;
-                // Leave a 3 cm margin so depth noise on the wall does not erase the painting.
-                gl_FragDepthEXT = 0.5 * (-clipZW.x + clipZW.y / (meters + 0.03)) + 0.5;
+                // Ignore surfaces within 20 cm of the painting in camera depth.
+                gl_FragDepthEXT = 0.5 * (-clipZW.x + clipZW.y / (meters + 0.20)) + 0.5;
                 gl_FragColor = vec4(0.0);
             }`
     });
