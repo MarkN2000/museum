@@ -32,13 +32,7 @@
             <h1 class="screen-title">Museum AR</h1>
             <input id="artwork-search" type="search" aria-label="作品名・作家名で検索" placeholder="作品名・作家名で検索">
         </header>
-        <div class="collection-nav">
-            <div role="group" aria-label="表示する作品">
-                <button id="recommended-btn" type="button" aria-pressed="true">おすすめ</button>
-                <button id="all-btn" type="button" aria-pressed="false">全作品一覧</button>
-            </div>
-            <output id="result-count" aria-live="polite"></output>
-        </div>
+        <output id="result-count" aria-live="polite"></output>
         
         <div id="card-grid" class="card-grid">
             <!-- Cards will be dynamically inserted here -->
@@ -174,8 +168,6 @@
         const arScreen = document.getElementById('ar-screen');
         const cardGrid = document.getElementById('card-grid');
         const search = document.getElementById('artwork-search');
-        const recommendedBtn = document.getElementById('recommended-btn');
-        const allBtn = document.getElementById('all-btn');
         const resultCount = document.getElementById('result-count');
         const emptyResults = document.getElementById('empty-results');
         const backBtn = document.getElementById('back-btn');
@@ -235,7 +227,6 @@
         setTimeout(updateARControls, 1000);
 
         // ===== Render Selection Cards =====
-        let showAll = false;
         function searchText(value) {
             return value.normalize('NFKC').toLowerCase().replace(/・/g, '').replace(/[ぁ-ゖ]/g,
                 ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
@@ -244,11 +235,7 @@
         function renderCards() {
             cardGrid.innerHTML = '';
             const words = searchText(search.value).trim().split(/\s+/).filter(Boolean);
-            const listAll = showAll || words.length > 0;
-            recommendedBtn.setAttribute('aria-pressed', String(!listAll));
-            allBtn.setAttribute('aria-pressed', String(listAll));
             for (const artwork of PRESET_ARTWORKS) {
-                if (!listAll && !artwork.recommended) continue;
                 const text = searchText([artwork.label, artwork.artist, artwork.titleEn, artwork.artistEn].join(' '));
                 if (!words.every(word => text.includes(word))) continue;
                 const card = document.createElement('button');
@@ -273,7 +260,7 @@
                 card.append(img, title, artist);
                 
                 card.addEventListener('click', () => {
-                    history.replaceState({ showAll, query: search.value }, '');
+                    history.replaceState({ query: search.value }, '');
                     history.pushState({ itemId: artwork.id }, '', '#artwork=' + encodeURIComponent(artwork.id));
                     loadArtwork(artwork.id);
                 });
@@ -285,13 +272,6 @@
             emptyResults.hidden = count > 0;
         }
         search.addEventListener('input', renderCards);
-        for (const button of [recommendedBtn, allBtn]) {
-            button.addEventListener('click', () => {
-                showAll = button === allBtn;
-                search.value = '';
-                renderCards();
-            });
-        }
 
         // ===== Load Artwork =====
         async function loadArtwork(itemId) {
@@ -403,7 +383,6 @@
                 loadArtwork(itemId);
             } else {
                 search.value = history.state?.query || '';
-                showAll = history.state?.showAll || false;
                 renderCards();
                 showSelectionScreen();
             }
@@ -688,6 +667,7 @@
         if (typeof PRESET_ARTWORKS === 'undefined') {
             cardGrid.textContent = '作品データを読み込めませんでした。js/presets.js があるか確認してください。';
         } else {
+            PRESET_ARTWORKS.sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended));
             restoreScreen();
         }
     </script>

@@ -30,7 +30,7 @@ body {
   min-height: 100vh;
 }
 
-.collection-header, .collection-nav {
+.collection-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -53,24 +53,11 @@ body {
   background: var(--card-bg);
 }
 
-.collection-nav {
+#result-count {
+  display: block;
   margin: 24px 0 20px;
+  padding-bottom: 8px;
   border-bottom: 1px solid #4f5161;
-}
-
-.collection-nav button {
-  padding: 12px 10px;
-  font: inherit;
-  color: #bec1cc;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  cursor: pointer;
-}
-
-.collection-nav button[aria-pressed="true"] {
-  border-color: #e9c18c;
-  color: #fff;
 }
 
 #result-count, .card-artist {
